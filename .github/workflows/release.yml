@@ -1,0 +1,41 @@
+name: Release Universal macOS App
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run unit tests
+        run: |
+          mkdir -p .build
+          swiftc -swift-version 5 -parse-as-library \
+            -framework Cocoa -framework Carbon -framework ApplicationServices \
+            Sources/FinderAXHelper.swift Sources/CutCoordinator.swift Tests/run_tests.swift \
+            -o .build/test_runner
+          ./.build/test_runner
+
+      - name: Build Universal macOS .app and zip
+        run: |
+          chmod +x build.sh
+          ./build.sh --stage-only --package-zip
+          ls -lh .build/CmdX-macOS-universal.zip .build/CmdX-macOS-universal.zip.sha256
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            .build/CmdX-macOS-universal.zip
+            .build/CmdX-macOS-universal.zip.sha256
+          generate_release_notes: true
